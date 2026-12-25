@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { insert, moves, reach, hint, parse, dayNumber, dayDate, dailyLine } from '../src/game.js';
+import { insert, moves, reach, hint, parse, dayNumber, dayDate, dailyLine, shareText } from '../src/game.js';
 const dict = new Set(readFileSync(new URL('../src/words.txt', import.meta.url), 'utf8').split(' '));
 const { daily, catalog } = JSON.parse(readFileSync(new URL('../src/puzzles.json', import.meta.url)));
 
@@ -34,4 +34,9 @@ test('days count by the local calendar and survive clock changes', () => {
   assert.equal(dayNumber(new Date(2026, 11, 25, 23, 59)), 25);
   for (let n = 1; n < 900; n++) assert.equal(dayNumber(dayDate(n)), n);
   assert.equal(dailyLine(daily, 365), daily[0]);
+});
+test('a shared result shows hinted layers and links to the word without spelling it', () => {
+  const p = parse('ton abcdr hefgi yjklm');
+  assert.equal(shareText('d25', p, 1, [1]), 'Word Tectonics, daily word 25\n🟨🟨🟨🟧💡🟦🚩 1 hint\nhttps://quentin-drucker.github.io/word-tectonics/#d25');
+  assert.match(shareText('c7', p), /catalog word 7\n🟨🟨🟨🟧🟩🟦🚩 no hints\n.*#c7$/);
 });

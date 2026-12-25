@@ -39,3 +39,10 @@ export const dayNumber = d => Math.round((Date.UTC(d.getFullYear(), d.getMonth()
 export const dayDate = n => { const u = new Date(EPOCH + (n - 1) * DAY); return new Date(u.getUTCFullYear(), u.getUTCMonth(), u.getUTCDate()); };
 // 52 weeks of words, then the list starts over.
 export const dailyLine = (list, n) => list[(n - 1) % list.length];
+
+// The result people share: one square per layer, a bulb where a hint was used, and never a letter.
+export const countHints = n => n ? `${n} hint${n > 1 ? 's' : ''}` : 'no hints';
+export function shareText(id, { seed, rows }, hints = 0, lit = []) {
+  const layers = ['🟧', '🟩', '🟦', '🟪', '🟥'].slice(0, rows.length).map((s, k) => lit.includes(k) ? '💡' : s).join('');
+  return `Word Tectonics, ${id[0] === 'd' ? 'daily' : 'catalog'} word ${id.slice(1)}\n${'🟨'.repeat(seed.length)}${layers}🚩 ${countHints(hints)}\nhttps://quentin-drucker.github.io/word-tectonics/#${id}`;
+}
