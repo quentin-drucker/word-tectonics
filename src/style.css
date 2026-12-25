@@ -44,6 +44,9 @@ nav span { padding-top: 3px; }
 #tools button { padding: 3px 16px 0; min-height: 48px; }
 #tools button + button { border-left: 1px solid var(--rule); }
 
+#tools #reveal { position: fixed; right: max(22px, env(safe-area-inset-right)); bottom: max(21px, env(safe-area-inset-bottom)); width: 132px; min-height: 48px; padding: 6px 8px 3px; line-height: 1.15; background: var(--paper); border: 1.5px solid var(--edge); border-radius: 5px; }
+#tools #reveal.armed, #tools #reveal.armed:hover { background: var(--red); border-color: var(--red); color: #fff; }
+
 #won { padding: 18px 24px 18px; text-align: center; display: grid; gap: 12px; justify-items: center; animation: rise .5s .5s both; }
 #wonSay { font-size: 21px; font-weight: 800; line-height: 1.2; }
 #climb { list-style: none; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 8px; font: italic 16px/1.4 "Libre Caslon Text", serif; }
@@ -65,7 +68,7 @@ dialog > p { color: var(--soft); margin-bottom: 14px; text-wrap: pretty; }
 #days > span { text-align: center; font-size: 14px; color: var(--soft); }
 #days button { position: relative; min-height: 66px; border: 1.5px solid var(--rule); border-radius: 4px; display: flex; flex-direction: column; align-items: center; padding: 7px 0 8px; overflow: hidden; }
 #days button:disabled { border-color: transparent; color: #8699a2; }
-#days b { font-size: 18px; line-height: 1.1; } #days small { font-size: 12.5px; font-weight: 600; line-height: 1.5; } #days .done small { font-size: 11.5px; letter-spacing: -.02em; }
+#days b { font-size: 18px; line-height: 1.1; } #days small { font-size: 12.5px; font-weight: 600; line-height: 1.5; } #days :is(.done, .shown) small { font-size: 11.5px; letter-spacing: -.02em; }
 #days button:hover:enabled, #cards button:hover { border-color: var(--edge); }
 #days .now { border-color: var(--red); } #days .now b { color: var(--red); }
 .bands { position: absolute; inset: auto 0 0; display: flex; height: 6px; } .bands i { flex: 1; }
@@ -76,19 +79,22 @@ dialog > p { color: var(--soft); margin-bottom: 14px; text-wrap: pretty; }
 #hideDone { display: flex; align-items: center; gap: 9px; min-height: 40px; cursor: pointer; } #hideDone input { width: 19px; height: 19px; accent-color: var(--ink); margin: -3px 0 0; }
 #cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(98px, 1fr)); gap: 6px; margin-top: 8px; }
 #cards button { position: relative; overflow: hidden; height: 66px; border: 1.5px solid var(--rule); border-radius: 4px; display: flex; flex-direction: column; align-items: center; justify-content: center; padding-bottom: 7px; content-visibility: auto; contain-intrinsic-size: 98px 66px; }
-#cards b { font-size: 19px; line-height: 1.15; text-transform: uppercase; } #cards .done b { font-size: 15px; } #cards small { font-size: 12.5px; color: var(--soft); line-height: 1.3; font-weight: 500; } #cards .begun { border-style: dashed; border-color: var(--edge); }
+#cards b { font-size: 19px; line-height: 1.15; text-transform: uppercase; } #days .shown, #cards .shown { background: #e6ecef; border-style: dashed; }
+#cards :is(.done, .shown) b { font-size: 15px; } #cards small { font-size: 12.5px; color: var(--soft); line-height: 1.3; font-weight: 500; } #cards .begun { border-style: dashed; border-color: var(--edge); }
 #help ol { padding: 0; list-style: none; margin: 14px 0; display: grid; gap: 20px; } #help > p { color: var(--ink); }
 .demo { display: grid; gap: 5px; justify-items: start; margin-top: 10px; } .demo div { display: flex; gap: 3px; } .demo div.r1 { margin-left: 0; }
 .demo i { font-style: normal; font-weight: 800; font-size: 22px; line-height: 1; width: 36px; padding: 9px 0 5px; text-align: center; background: #faf0b9; border-radius: 4px; } .demo .r1 i, .demo i.r1 { background: #fdd2ad; } .demo .gap { width: 4px; padding: 0; background: var(--red); } .demo .on { box-shadow: 0 0 0 2px var(--ink); }
 .demo div.r1 { transform: translateX(-17px); margin-left: 17px; }
 
+@media (max-width: 1080px) { #tools #reveal { right: 12px; bottom: 98px; width: 116px; } }
 @media (max-width: 760px) {
   header { padding: max(12px, env(safe-area-inset-top)) 12px 0; flex-wrap: wrap; gap: 8px; }
   h1 { font-size: 25px; } #which { font-size: 15px; margin-top: 3px; }
   nav { width: 100%; } nav button { flex: 1 1 auto; justify-content: center; padding: 9px 6px 8px; font-size: 15.5px; white-space: nowrap; } nav button:not(#mute) svg { display: none; }
   #say { top: 122px; }
   #play { flex-direction: column; width: min(100%, 420px); } #aim { border-bottom: 1px solid var(--rule); } #push { flex: 1; min-width: 0; padding: 7px 8px; gap: 8px; } #left, #right { width: 42px; }
-  #push b { padding: 11px 12px 8px; } #tools button { flex: 1; min-height: 46px; padding-inline: 6px; }
+  #push b { padding: 11px 12px 8px; } #tools button { flex: 1; min-height: 46px; padding-inline: 6px; line-height: 1.15; }
+  #tools #reveal { position: static; width: auto; border: 0; border-left: 1px solid var(--rule); border-radius: 0 0 5px 0; background: none; padding: 3px 4px 0; }
   #try i { width: clamp(17px, 5.300vw, 23px); font-size: 17px; }
   #won { width: min(100%, 420px); padding: 14px 12px; }
   dialog { padding: 18px 14px 26px 20px; }

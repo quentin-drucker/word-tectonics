@@ -12,7 +12,7 @@ A daily word puzzle in 3D. Start with a small word on the surface, slide the lay
 - **Go back to any earlier day.** *Daily words* is a calendar of every past word, starting December 1, 2026. Finished days show their answer.
 - **Pick another word.** The *Catalog* has 573 more, none of them daily words, from two-layer Hills to five-layer Giants. Choose one, or press *Pick one for me*.
 - **Stop and come back.** Finished and half-finished climbs are saved in your browser.
-- **Get unstuck.** *Hint* names the right letter, then the right crack, and tells you when a word is a dead end. *Undo* and *Start over* cost nothing, and *Start over* can itself be undone.
+- **Get unstuck.** *Hint* names the right letter, then the right crack, and tells you when a word is a dead end. If you give up, press *Reveal word* twice to see the answer. It does not count as finished, so you can still climb it. *Undo* and *Start over* cost nothing, and *Start over* can itself be undone.
 
 ## Controls
 

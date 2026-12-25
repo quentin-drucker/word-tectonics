@@ -39,6 +39,7 @@ function climb(p, steps) {
 }
 const now = () => climb(puzzle, path);
 const isDone = () => path.length === puzzle.rows.length;
+const finished = key => !!save.done[key] && !save.done[key].revealed;
 const answerOf = key => save.done[key] && climb(parse(lineOf(key)), save.done[key].path).word;
 function scene() {
   const c = now();
@@ -70,6 +71,7 @@ let sayTimer;
 function say(text, ms = 4200) { $('say').textContent = text; $('say').classList.toggle('show', !!text); clearTimeout(sayTimer); if (text) sayTimer = setTimeout(() => $('say').classList.remove('show'), ms); }
 
 function draw() {
+  disarm();
   const c = now(), done = isDone(), n = +id.slice(1), row = puzzle.rows[path.length];
   $('which').textContent = id[0] === 'd' ? (n === today() ? `Today’s word for ${longDate(n)}` : `Daily word ${n}, from ${longDate(n)}`) : `Catalog ${n}, ${HEIGHTS[puzzle.rows.length]}`;
   $('play').hidden = done; $('won').hidden = !done;
@@ -88,13 +90,13 @@ function chip({ letter, rock, fresh }) { const s = document.createElement('i'); 
 function button(text, fn, main) { const b = document.createElement('button'); b.textContent = text; b.onclick = fn; if (main) b.className = 'main'; return b; }
 
 function celebrate(c) {
-  const used = save.done[id]?.hints;
-  $('wonSay').textContent = `${id[0] === 'd' ? (+id.slice(1) === today() ? 'Today’s word' : `Daily word ${id.slice(1)}`) : `Catalog ${id.slice(1)}`} is ${c.word.toUpperCase()}${used ? `, with ${used} hint${used > 1 ? 's' : ''}` : ''}.`;
+  const gaveUp = !finished(id), used = !gaveUp && save.done[id].hints;
+  $('wonSay').textContent = `${id[0] === 'd' ? (+id.slice(1) === today() ? 'Today’s word' : `Daily word ${id.slice(1)}`) : `Catalog ${id.slice(1)}`} is ${c.word.toUpperCase()}${used ? `, with ${used} hint${used > 1 ? 's' : ''}` : ''}.${gaveUp ? ' Climb it yourself to finish it.' : ''}`;
   $('climb').replaceChildren(...c.list.map(w => { const li = document.createElement('li'); li.textContent = w; return li; }));
   $('summitName').textContent = `Mount ${c.word[0].toUpperCase()}${c.word.slice(1)}`;
   const rows = [button('Another word', another, !!save.done['d' + today()])];
   if (!save.done['d' + today()]) rows.unshift(button('Today’s word', () => open('d' + today()), true));
-  if (id[0] === 'd') rows.push(button('Copy result', share));
+  if (id[0] === 'd' && !gaveUp) rows.push(button('Copy result', share));
   rows.push(button('Climb again', restart));
   $('after').replaceChildren(...rows);
 }
@@ -148,6 +150,21 @@ function help() {
   if (hinted !== c.word) { hints++; hinted = c.word; aim(m.i, sel.g === m.gap ? (m.gap ? m.gap - 1 : 1) : sel.g); say(`Push up the ${puzzle.rows[path.length][m.i].toUpperCase()} here. Press Hint again to see where.`, 7000); }
   else { aim(m.i, m.gap); say(`This makes ${m.word.toUpperCase()}.`); }
   keep();
+}
+// Giving up takes two presses. The answer is shown but does not count as a finished climb.
+let armed = 0;
+function disarm() { clearTimeout(armed); armed = 0; $('reveal').textContent = 'Reveal word'; $('reveal').classList.remove('armed'); }
+function reveal() {
+  if (isDone() || world.busy) return;
+  if (!armed) {
+    $('reveal').textContent = 'Press again'; $('reveal').classList.add('armed'); armed = setTimeout(disarm, 5000);
+    return say('Give up on this one? Press Reveal word again to see the answer.', 5000);
+  }
+  let word = now().word;
+  if (!hint(word, puzzle.rows.slice(path.length), dict)) { path = []; word = puzzle.seed; }
+  for (let k = path.length; k < puzzle.rows.length; k++) { const m = hint(word, puzzle.rows.slice(k), dict); path = [...path, [m.i, m.gap]]; word = m.word; }
+  if (!finished(id)) save.done[id] = { path, hints, revealed: true };
+  cleared = null; keep(); thud(); world.set(scene()); draw(); say('');
 }
 function another(size) {
   const want = typeof size === 'number' ? size : id[0] === 'c' ? puzzle.rows.length : 0;
@@ -211,7 +228,8 @@ addEventListener('keydown', e => {
 addEventListener('pointerdown', wakeSound); addEventListener('keydown', wakeSound);
 
 $('left').onclick = () => aim(sel.i, sel.g - 1); $('right').onclick = () => aim(sel.i, sel.g + 1);
-$('push').onclick = push; $('undo').onclick = undo; $('reset').onclick = restart; $('hint').onclick = help;
+$('push').onclick = push; $('undo').onclick = undo; $('reset').onclick = restart; $('hint').onclick = help; $('reveal').onclick = reveal;
+$('reveal').onkeydown = e => { if (e.repeat) e.preventDefault(); }; // holding Enter is one press
 function mute() { $('mute').setAttribute('aria-pressed', !save.mute); $('mute').classList.toggle('off', save.mute); setSound(!save.mute); }
 $('mute').onclick = () => { save.mute = !save.mute; mute(); store(); }; mute();
 
@@ -228,8 +246,8 @@ function month() {
     if (!b.disabled) {
       const p = parse(lineOf(key)), note = word || (save.open[key] ? 'Started' : p.seed);
       b.append(Object.assign(document.createElement('small'), { textContent: note }), bands(p.rows.length));
-      b.classList.toggle('done', !!word); b.classList.toggle('now', n === t); b.classList.toggle('here', key === id);
-      b.setAttribute('aria-label', `${longDate(n)}, ${p.rows.length} layers, ${word ? `finished: ${word}` : save.open[key] ? 'started' : `starts from ${p.seed}`}`);
+      b.classList.toggle('done', finished(key)); b.classList.toggle('shown', !!word && !finished(key)); b.classList.toggle('now', n === t); b.classList.toggle('here', key === id);
+      b.setAttribute('aria-label', `${longDate(n)}, ${p.rows.length} layers, ${word ? `${finished(key) ? 'finished' : 'revealed'}: ${word}` : save.open[key] ? 'started' : `starts from ${p.seed}`}`);
       b.onclick = () => { $('daily').close(); open(key); };
     }
     return b;
@@ -247,15 +265,15 @@ $('next').onclick = () => { shown = new Date(shown.getFullYear(), shown.getMonth
 let height = 0;
 const parsed = puzzles.catalog.map((line, k) => ({ key: 'c' + (k + 1), n: k + 1, ...parse(line) }));
 function cards() {
-  const hide = $('hideDone').firstElementChild.checked, all = parsed.filter(p => !height || p.rows.length === height), done = all.filter(p => save.done[p.key]).length;
+  const hide = $('hideDone').firstElementChild.checked, all = parsed.filter(p => !height || p.rows.length === height), done = all.filter(p => finished(p.key)).length;
   $('tally').textContent = `${all.length} more words to climb whenever you like. ${done ? `You have finished ${done}.` : 'The first word is shown; the last one is yours to find.'}`;
   $('heights').replaceChildren(...[0, 2, 3, 4, 5].map(k => { const b = button(k ? HEIGHTS[k] : 'All', () => { height = k; cards(); }); if (k) b.append(bands(k)); b.setAttribute('aria-pressed', height === k); if (k) b.setAttribute('aria-label', `${HEIGHTS[k]}, ${FIRST[k]} layers`); return b; }));
-  const list = all.filter(p => !hide || !save.done[p.key]);
+  const list = all.filter(p => !hide || !finished(p.key));
   $('cards').replaceChildren(...list.map(p => {
     const b = document.createElement('button'), word = answerOf(p.key);
     b.append(Object.assign(document.createElement('small'), { textContent: p.n }), Object.assign(document.createElement('b'), { textContent: word || p.seed }), bands(p.rows.length));
-    b.classList.toggle('done', !!word); b.classList.toggle('here', p.key === id); b.classList.toggle('begun', !!save.open[p.key]);
-    b.setAttribute('aria-label', `Number ${p.n}, ${p.rows.length} layers, ${word ? `finished: ${word}` : `starts from ${p.seed}${save.open[p.key] ? ', started' : ''}`}`);
+    b.classList.toggle('done', finished(p.key)); b.classList.toggle('shown', !!word && !finished(p.key)); b.classList.toggle('here', p.key === id); b.classList.toggle('begun', !!save.open[p.key]);
+    b.setAttribute('aria-label', `Number ${p.n}, ${p.rows.length} layers, ${word ? `${finished(p.key) ? 'finished' : 'revealed'}: ${word}` : `starts from ${p.seed}${save.open[p.key] ? ', started' : ''}`}`);
     b.onclick = () => { $('catalog').close(); open(p.key); };
     return b;
   }));
