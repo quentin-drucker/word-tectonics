@@ -91,13 +91,15 @@ function button(text, fn, main) { const b = document.createElement('button'); b.
 
 function celebrate(c) {
   const gaveUp = !finished(id), used = !gaveUp && save.done[id].hints;
-  $('wonSay').textContent = `${id[0] === 'd' ? (+id.slice(1) === today() ? 'Today’s word' : `Daily word ${id.slice(1)}`) : `Catalog ${id.slice(1)}`} is ${c.word.toUpperCase()}${used ? `, with ${used} hint${used > 1 ? 's' : ''}` : ''}.${gaveUp ? ' Climb it yourself to finish it.' : ''}`;
+  $('wonSay').textContent = `${id[0] === 'd' ? (+id.slice(1) === today() ? 'Today’s word' : `Daily word ${id.slice(1)}`) : `Catalog ${id.slice(1)}`} is ${c.word.toUpperCase()}${used ? `, with ${used} hint${used > 1 ? 's' : ''}` : ''}.${gaveUp ? ' Play it again to finish it yourself.' : ''}`;
   $('climb').replaceChildren(...c.list.map(w => { const li = document.createElement('li'); li.textContent = w; return li; }));
   $('summitName').textContent = `Mount ${c.word[0].toUpperCase()}${c.word.slice(1)}`;
   const rows = [button('Another word', another, !!save.done['d' + today()])];
   if (!save.done['d' + today()]) rows.unshift(button('Today’s word', () => open('d' + today()), true));
   if (id[0] === 'd' && !gaveUp) rows.push(button('Copy result', share));
-  rows.push(button('Climb again', restart));
+  const again = button('Play again', restart);
+  again.insertAdjacentHTML('afterbegin', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12a7 7 0 1 0 2.300-5.200M5 3v5h5"/></svg>');
+  rows.unshift(again);
   $('after').replaceChildren(...rows);
 }
 async function share() {
