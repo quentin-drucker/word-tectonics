@@ -3,7 +3,7 @@ import '@fontsource/libre-caslon-text/400-italic.css';
 import './style.css';
 import words from './words.txt?raw';
 import puzzles from './puzzles.json';
-import { insert, moves, hint, parse, dayNumber, dayDate, dailyLine, countHints, shareText } from './game.js';
+import { insert, moves, hint, parse, dayNumber, dayDate, dailyLine, score, beats, shareText } from './game.js';
 import { createWorld, gapX } from './world.js';
 import { ROCKS } from './rocks.js';
 import { sound, wakeSound, setSound, grinding, stone, quake, thud, tick, summit } from './sound.js';
@@ -23,7 +23,7 @@ const today = () => Math.max(1, dayNumber(new Date()));
 const lineOf = id => id[0] === 'd' ? dailyLine(puzzles.daily, +id.slice(1)) : puzzles.catalog[+id.slice(1) - 1];
 const longDate = n => dayDate(n).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
 
-let id, puzzle, path = [], cleared = null, hints = 0, lit = [], sel = { i: 2, g: 0 }, hinted = '';
+let id, puzzle, path = [], cleared = null, hints = 0, misses = 0, lit = [], sel = { i: 2, g: 0 }, hinted = '';
 
 // Replay a path of [letter index, crack] pairs into colored letters. A damaged save simply stops early.
 function climb(p, steps) {
@@ -56,7 +56,7 @@ function rest() { sel = { i: 2, g: Math.floor(now().word.length / 2) }; }
 function open(next) {
   id = next; puzzle = parse(lineOf(id)); cleared = null; hinted = '';
   const saved = save.open[id] ?? save.done[id]; hints = saved?.hints ?? 0; lit = Array.isArray(saved?.lit) ? saved.lit : [];
-  path = climbPath(saved?.path);
+  path = climbPath(saved?.path); misses = saved?.misses ?? (isDone() ? undefined : 0);
   rest(); world.set(scene()); draw();
   if (!path.length) say(id === 'd' + today() && !Object.keys(save.done).length ? 'Slide a letter under a crack in the word, then push it up. Every step must be a word.' : `${puzzle.rows.length} layers to the summit.`, 9000);
   else if (!isDone()) say('Welcome back. Your climb is where you left it.');
@@ -64,7 +64,7 @@ function open(next) {
 }
 const climbPath = p => Array.isArray(p) ? p.slice(0, climb(puzzle, p).uplifts.length) : [];
 function keep() {
-  if (path.length && !isDone()) save.open[id] = { path, hints, lit }; else delete save.open[id];
+  if ((path.length || hints || misses) && !isDone()) save.open[id] = { path, hints, misses, lit }; else delete save.open[id];
   store();
 }
 
@@ -91,8 +91,8 @@ function chip({ letter, rock, fresh }) { const s = document.createElement('i'); 
 function button(text, fn, main) { const b = document.createElement('button'); b.textContent = text; b.onclick = fn; if (main) b.className = 'main'; return b; }
 
 function celebrate(c) {
-  const gaveUp = !finished(id), best = gaveUp ? 0 : save.done[id].hints ?? 0, used = gaveUp ? 0 : Math.max(best, hints);
-  $('wonSay').textContent = `${id[0] === 'd' ? (+id.slice(1) === today() ? 'Today’s word' : `Daily word ${id.slice(1)}`) : `Catalog ${id.slice(1)}`} is ${c.word.toUpperCase()}${used ? `, with ${countHints(used)}` : ''}.${used > best ? ` Your best is ${countHints(best)}.` : ''}${gaveUp ? ' Play it again to finish it yourself.' : ''}`;
+  const gaveUp = !finished(id), best = save.done[id], run = { hints, misses }, worse = !gaveUp && !beats(run, best), shownRun = worse ? run : best;
+  $('wonSay').textContent = `${id[0] === 'd' ? (+id.slice(1) === today() ? 'Today’s word' : `Daily word ${id.slice(1)}`) : `Catalog ${id.slice(1)}`} is ${c.word.toUpperCase()}${!gaveUp && (shownRun.hints || shownRun.misses) ? `, with ${score(shownRun)}` : ''}.${worse ? ` Your best is ${score(best)}.` : ''}${gaveUp ? ' Play it again to finish it yourself.' : ''}`;
   $('climb').replaceChildren(...c.list.map(w => { const li = document.createElement('li'); li.textContent = w; return li; }));
   $('summitName').textContent = `Mount ${c.word[0].toUpperCase()}${c.word.slice(1)}`;
   const rows = [button('Another word', another, !!save.done['d' + today()])];
@@ -109,7 +109,7 @@ function celebrate(c) {
 }
 // Phones and tablets open their own share sheet (Messages and so on); computers copy.
 async function share() {
-  const { hints: used, lit: marks } = save.done[id], text = shareText(id, puzzle, used, marks);
+  const text = shareText(id, puzzle, save.done[id]);
   if (navigator.share && matchMedia('(pointer: coarse)').matches) {
     try { return await navigator.share({ text }); } catch (e) { if (e.name === 'AbortError') return; }
   }
@@ -127,10 +127,10 @@ async function push() {
   if (isDone() || world.busy) return;
   wakeSound();
   const c = now(), letter = puzzle.rows[path.length][sel.i], next = insert(c.word, sel.g, letter);
-  if (!dict.has(next)) { thud(); say(`${next.toUpperCase()} is not a word, so it slips back down.`); return world.slip(); }
+  if (!dict.has(next)) { misses++; keep(); thud(); say(`${next.toUpperCase()} is not a word, so it slips back down.`); return world.slip(); }
   path = [...path, [sel.i, sel.g]]; cleared = null; hinted = '';
   const layer = path.length, done = isDone(), at = id;
-  if (done && (!finished(id) || hints <= (save.done[id].hints ?? 0))) save.done[id] = { path, hints, lit }; // a replay only replaces a result it matches or beats
+  if (done && (!finished(id) || beats({ hints, misses }, save.done[id]))) save.done[id] = { path, hints, misses, lit }; // a replay only replaces a result it matches or beats
   keep(); rest();
   const climbing = world.erupt(scene(), () => { quake(layer); if (done) summit(); });
   say('');
@@ -149,7 +149,7 @@ function undo() {
 }
 function restart() {
   if (world.busy || !path.length) return;
-  cleared = isDone() ? null : path; if (isDone()) { hints = 0; lit = []; }
+  cleared = isDone() ? null : path; if (isDone()) { hints = misses = 0; lit = []; }
   path = []; hinted = ''; keep(); rest(); thud(); world.set(scene()); draw(); say('');
 }
 // First press picks the letter, the second also finds its crack.
@@ -173,7 +173,8 @@ function reveal() {
   let word = now().word;
   if (!hint(word, puzzle.rows.slice(path.length), dict)) { path = []; word = puzzle.seed; }
   for (let k = path.length; k < puzzle.rows.length; k++) { const m = hint(word, puzzle.rows.slice(k), dict); path = [...path, [m.i, m.gap]]; word = m.word; }
-  if (!finished(id)) save.done[id] = { path, hints, revealed: true };
+  if (finished(id)) ({ hints, misses } = save.done[id]); // giving up on a replay is not a result, so show the best one
+  else save.done[id] = { path, hints, revealed: true };
   cleared = null; keep(); thud(); world.set(scene()); draw(); say('');
 }
 function another(size) {

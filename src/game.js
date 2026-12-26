@@ -41,8 +41,16 @@ export const dayDate = n => { const u = new Date(EPOCH + (n - 1) * DAY); return 
 export const dailyLine = (list, n) => list[(n - 1) % list.length];
 
 // The result people share: one square per layer, a bulb where a hint was used, and never a letter.
-export const countHints = n => n ? `${n} hint${n > 1 ? 's' : ''}` : 'no hints';
-export function shareText(id, { seed, rows }, hints = 0, lit = []) {
+// Results saved before wrong pushes were counted have no `misses`, so they say nothing about them.
+const count = (n, one, many) => n ? `${n} ${n > 1 ? many : one}` : `no ${many}`;
+export const score = ({ hints = 0, misses }, and = ' and ') => count(hints, 'hint', 'hints') + (misses === undefined ? '' : and + count(misses, 'wrong push', 'wrong pushes'));
+// Fewer hints win, then fewer wrong pushes. A tie goes to `a`.
+export function beats(a, b) {
+  const x = a.hints ?? 0, y = b.hints ?? 0;
+  return x !== y ? x < y : (a.misses ?? Infinity) <= (b.misses ?? Infinity);
+}
+export function shareText(id, { seed, rows }, result) {
+  const lit = Array.isArray(result.lit) ? result.lit : [];
   const layers = ['🟧', '🟩', '🟦', '🟪', '🟥'].slice(0, rows.length).map((s, k) => lit.includes(k) ? '💡' : s).join('');
-  return `Word Tectonics, ${id[0] === 'd' ? 'daily' : 'catalog'} word ${id.slice(1)}\n${'🟨'.repeat(seed.length)}${layers}🚩 ${countHints(hints)}\nhttps://quentin-drucker.github.io/word-tectonics/#${id}`;
+  return `Word Tectonics, ${id[0] === 'd' ? 'daily' : 'catalog'} word ${id.slice(1)}\n${'🟨'.repeat(seed.length)}${layers}🚩\n${score(result, ', ')}\nhttps://quentin-drucker.github.io/word-tectonics/#${id}`;
 }

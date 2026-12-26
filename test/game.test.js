@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { insert, moves, reach, hint, parse, dayNumber, dayDate, dailyLine, shareText } from '../src/game.js';
+import { insert, moves, reach, hint, parse, dayNumber, dayDate, dailyLine, shareText, beats } from '../src/game.js';
 const dict = new Set(readFileSync(new URL('../src/words.txt', import.meta.url), 'utf8').split(' '));
 const { daily, catalog } = JSON.parse(readFileSync(new URL('../src/puzzles.json', import.meta.url)));
 
@@ -37,6 +37,13 @@ test('days count by the local calendar and survive clock changes', () => {
 });
 test('a shared result shows hinted layers and links to the word without spelling it', () => {
   const p = parse('ton abcdr hefgi yjklm');
-  assert.equal(shareText('d25', p, 1, [1]), 'Word Tectonics, daily word 25\n🟨🟨🟨🟧💡🟦🚩 1 hint\nhttps://quentin-drucker.github.io/word-tectonics/#d25');
-  assert.match(shareText('c7', p), /catalog word 7\n🟨🟨🟨🟧🟩🟦🚩 no hints\n.*#c7$/);
+  assert.equal(shareText('d25', p, { hints: 1, misses: 2, lit: [1] }), 'Word Tectonics, daily word 25\n🟨🟨🟨🟧💡🟦🚩\n1 hint, 2 wrong pushes\nhttps://quentin-drucker.github.io/word-tectonics/#d25');
+  assert.match(shareText('c7', p, { hints: 0, misses: 0 }), /catalog word 7\n🟨🟨🟨🟧🟩🟦🚩\nno hints, no wrong pushes\n.*#c7$/);
+  assert.match(shareText('c7', p, { hints: 0 }), /🚩\nno hints\nhttps/, 'an older result does not claim zero wrong pushes');
+});
+test('the best result has the fewest hints, then the fewest wrong pushes', () => {
+  assert.ok(beats({ hints: 0, misses: 9 }, { hints: 1, misses: 0 }));
+  assert.ok(!beats({ hints: 1, misses: 3 }, { hints: 1, misses: 2 }));
+  assert.ok(beats({ hints: 1, misses: 2 }, { hints: 1, misses: 2 }));
+  assert.ok(beats({ hints: 1, misses: 5 }, { hints: 1 }), 'a counted result replaces an older uncounted one');
 });
