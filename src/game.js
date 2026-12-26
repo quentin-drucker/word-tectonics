@@ -37,8 +37,31 @@ export const parse = line => { const [seed, ...rows] = line.split(' '); return {
 const EPOCH = Date.UTC(2026, 11, 1), DAY = 864e5;
 export const dayNumber = d => Math.round((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - EPOCH) / DAY) + 1;
 export const dayDate = n => { const u = new Date(EPOCH + (n - 1) * DAY); return new Date(u.getUTCFullYear(), u.getUTCMonth(), u.getUTCDate()); };
-// 52 weeks of words, then the list starts over.
-export const dailyLine = (list, n) => list[(n - 1) % list.length];
+// The latest day that has begun anywhere on Earth (UTC+14), so a friend's link works before your own midnight.
+export const newestDay = ms => Math.floor((ms + 14 * 36e5 - EPOCH) / DAY) + 1;
+
+// Prepared puzzles first. After the last one the game makes its own, forever: each answer returns in the
+// same order, as far apart as possible, under a new set of letters decided by the day number alone.
+export const dailyLine = (list, n, dict) => n <= list.length ? list[n - 1] : remake(list[(n - 1) % list.length], n, dict);
+
+function remake(line, n, dict) {
+  let s = Math.imul(n, 0x9e3779b1);
+  const rnd = () => { s = s + 0x6d2b79f5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 2 ** 32; };
+  const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  const { seed, rows } = parse(line), needed = [];
+  let answer = seed;
+  rows.forEach((row, k) => { const m = hint(answer, rows.slice(k), dict); needed.push(row[m.i]); answer = m.word; });
+  for (let t = 0; t < 60; t++) {
+    const made = needed.slice(0, -1).map(l => shuffle([l, ...shuffle([...'abcdefghiklmnoprstuvwy'].filter(x => x !== l)).slice(0, 4)]).join(''));
+    const standing = [...reach(seed, made, dict).at(-1)], last = needed.at(-1);
+    // In the last layer, only letters that cannot raise a rival summit.
+    const safe = l => standing.every(w => moves(w, l, dict).every(m => m.word === answer));
+    if (!safe(last)) continue;
+    const quiet = shuffle([...'abcdefghiklmnoprstuvwy'].filter(l => l !== last && safe(l))).slice(0, 4);
+    if (quiet.length === 4) return [seed, ...made, shuffle([last, ...quiet]).join('')].join(' ');
+  }
+  return line; // no new letters fit, so the prepared puzzle returns as it was
+}
 
 // The result people share: one square per layer, a bulb where a hint was used, and never a letter.
 // Results saved before wrong pushes were counted have no `misses`, so they say nothing about them.

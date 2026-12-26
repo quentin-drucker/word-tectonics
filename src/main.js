@@ -3,7 +3,7 @@ import '@fontsource/libre-caslon-text/400-italic.css';
 import './style.css';
 import words from './words.txt?raw';
 import puzzles from './puzzles.json';
-import { insert, moves, hint, parse, dayNumber, dayDate, dailyLine, score, beats, shareText } from './game.js';
+import { insert, moves, hint, parse, dayNumber, dayDate, newestDay, dailyLine, score, beats, shareText } from './game.js';
 import { createWorld, gapX } from './world.js';
 import { ROCKS } from './rocks.js';
 import { sound, wakeSound, setSound, grinding, stone, quake, thud, tick, summit } from './sound.js';
@@ -20,7 +20,13 @@ try { save = { ...save, ...JSON.parse(localStorage.getItem(KEY)) }; } catch { /*
 const store = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch { /* play on without saving */ } };
 
 const today = () => Math.max(1, dayNumber(new Date()));
-const lineOf = id => id[0] === 'd' ? dailyLine(puzzles.daily, +id.slice(1)) : puzzles.catalog[+id.slice(1) - 1];
+const made = new Map();
+function lineOf(id) {
+  const n = +id.slice(1);
+  if (id[0] === 'c') return puzzles.catalog[n - 1];
+  if (!made.has(n)) made.set(n, dailyLine(puzzles.daily, n, dict));
+  return made.get(n);
+}
 const longDate = n => dayDate(n).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
 
 let id, puzzle, path = [], cleared = null, hints = 0, misses = 0, lit = [], sel = { i: 2, g: 0 }, hinted = '';
@@ -302,13 +308,14 @@ function layout() {
 addEventListener('resize', layout);
 (function label() { requestAnimationFrame(label); if (!$('summitName').hidden) { const p = world.peakOnScreen(), half = $('summitName').offsetWidth / 2 + 10; p.x = Math.min(innerWidth - half, Math.max(half, p.x)); $('summitName').style.transform = `translate(${p.x}px, ${p.y}px) translate(-50%, -100%)`; } })();
 let day = today();
-document.addEventListener('visibilitychange', () => { if (!document.hidden && today() !== day) { day = today(); draw(); say('A new daily word is ready.'); } });
+function midnight() { if (!document.hidden && !grab && !world.busy && today() !== day) { day = today(); draw(); say('A new daily word is ready. Open it from Daily words.', 9000); } }
+document.addEventListener('visibilitychange', midnight); setInterval(midnight, 30000);
 
 // A shared link ends in #d25 or #c140. It opens that word once, then leaves the address clean.
 function linked() {
   const [, kind, n] = location.hash.match(/^#([dc])([1-9]\d{0,5})$/) ?? [];
   if (location.hash) history.replaceState(null, '', location.pathname + location.search);
-  return n && +n <= (kind === 'd' ? today() : puzzles.catalog.length) ? kind + n : null;
+  return n && +n <= (kind === 'd' ? Math.max(today(), newestDay(Date.now())) : puzzles.catalog.length) ? kind + n : null;
 }
 addEventListener('hashchange', () => { const to = linked(); if (to) { document.querySelectorAll('dialog[open]').forEach(d => d.close()); open(to); } });
 open(linked() ?? 'd' + today());
