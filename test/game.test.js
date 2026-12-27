@@ -74,11 +74,14 @@ test('days count by the local calendar and survive clock changes', () => {
   for (let n = 1; n < 900; n++) assert.equal(dayNumber(dayDate(n)), n);
   assert.equal(dailyLine(daily, 365, dict), daily[364]);
 });
-test('a shared result shows hinted layers and links to the word without spelling it', () => {
-  const p = parse('ton abcdr hefgi yjklm');
-  assert.equal(shareText('d25', p, { hints: 1, misses: 2, lit: [1] }), 'Word Tectonics, daily word 25\n🟨🟨🟨🟧💡🟦🚩\n1 hint, 2 wrong pushes\nhttps://quentin-drucker.github.io/word-tectonics/#d25');
-  assert.match(shareText('c7', p, { hints: 0, misses: 0 }), /catalog word 7\n🟨🟨🟨🟧🟩🟦🚩\nno hints, no wrong pushes\n.*#c7$/);
-  assert.match(shareText('c7', p, { hints: 0 }), /🚩\nno hints\nhttps/, 'an older result does not claim zero wrong pushes');
+test('a shared result shows how each step went and links to the word without spelling it', () => {
+  const p = parse('ton abcdr hefgi yjklm'), text = shareText('d25', p, { hints: 1, misses: 2, lit: [2], slips: [0, 2, 0] });
+  assert.equal(text, '⛰️ Word Tectonics, Dec 25\nI grew TON into a 6-letter word, one letter at a time.\n\n1️⃣ 🟩\n2️⃣ 🟥🟥🟩\n3️⃣ 💡🟩\n\n🟥 2 wrong tries  💡 1 hint\n\nCan you find it? https://quentin-drucker.github.io/word-tectonics/#d25');
+  assert.match(shareText('c7', p, { hints: 0, misses: 0, lit: [], slips: [] }), /catalog word 7\n[^]*1️⃣ 🟩\n2️⃣ 🟩\n3️⃣ 🟩\n\n🏆 No wrong tries, no hints\n[^]*#c7$/);
+  assert.match(shareText('c7', p, { hints: 0, misses: 9, slips: [9] }), /1️⃣ 🟥×9 🟩/);
+  const older = shareText('c7', p, { hints: 1, misses: 2, lit: [0] });
+  assert.ok(!older.includes('1️⃣') && older.includes('🟥 2 wrong tries  💡 1 hint'), 'an older result does not guess which step went wrong');
+  assert.ok(!shareText('c7', p, { hints: 1 }).includes('wrong'), 'nor claim zero wrong tries');
 });
 test('the best result has the fewest hints, then the fewest wrong pushes', () => {
   assert.ok(beats({ hints: 0, misses: 9 }, { hints: 1, misses: 0 }));

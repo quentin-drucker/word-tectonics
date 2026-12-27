@@ -15,8 +15,8 @@ const FIRST = ['zero', 'one', 'two', 'three', 'four', 'five'];
 
 // Saved in this browser: finished climbs, half-finished ones, and the sound switch.
 const KEY = 'word-tectonics';
-let save = { done: {}, open: {}, mute: false };
-try { save = { ...save, ...JSON.parse(localStorage.getItem(KEY)) }; } catch { /* first visit or blocked storage */ }
+let newcomer = false, save = { done: {}, open: {}, mute: false };
+try { newcomer = localStorage.getItem(KEY) === null; save = { ...save, ...JSON.parse(localStorage.getItem(KEY)) }; } catch { /* first visit or blocked storage */ }
 const store = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch { /* play on without saving */ } };
 
 const today = () => Math.max(1, dayNumber(new Date()));
@@ -27,9 +27,10 @@ function lineOf(id) {
   if (!made.has(n)) made.set(n, dailyLine(puzzles.daily, n, dict));
   return made.get(n);
 }
+const headDate = n => dayDate(n).toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' });
 const longDate = n => dayDate(n).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
 
-let id, puzzle, path = [], cleared = null, hints = 0, misses = 0, lit = [], sel = { i: 2, g: 0 }, hinted = '';
+let id, puzzle, path = [], cleared = null, hints = 0, misses = 0, lit = [], slips = [], sel = { i: 2, g: 0 }, hinted = '';
 
 // Replay a path of [letter index, crack] pairs into colored letters. A damaged save simply stops early.
 function climb(p, steps) {
@@ -61,16 +62,16 @@ const world = createWorld(canvas, { calm: () => still.matches, onGrind: grinding
 function rest() { sel = { i: 2, g: Math.floor(now().word.length / 2) }; }
 function open(next) {
   id = next; puzzle = parse(lineOf(id)); cleared = null; hinted = '';
-  const saved = save.open[id] ?? save.done[id]; hints = saved?.hints ?? 0; lit = Array.isArray(saved?.lit) ? saved.lit : [];
+  const saved = save.open[id] ?? save.done[id]; hints = saved?.hints ?? 0; lit = Array.isArray(saved?.lit) ? saved.lit : []; slips = Array.isArray(saved?.slips) ? saved.slips : [];
   path = climbPath(saved?.path); misses = saved?.misses ?? (isDone() ? undefined : 0);
   rest(); world.set(scene()); draw();
-  if (!path.length) say(id === 'd' + today() && !Object.keys(save.done).length ? 'Slide a letter under a crack in the word, then push it up. Every step must be a word.' : `${puzzle.rows.length} layers to the summit.`, 9000);
+  if (!path.length) say(`${puzzle.rows.length} layers to the summit.`);
   else if (!isDone()) say('Welcome back. Your climb is where you left it.');
   else say('');
 }
 const climbPath = p => Array.isArray(p) ? p.slice(0, climb(puzzle, p).uplifts.length) : [];
 function keep() {
-  if ((path.length || hints || misses) && !isDone()) save.open[id] = { path, hints, misses, lit }; else delete save.open[id];
+  if ((path.length || hints || misses) && !isDone()) save.open[id] = { path, hints, misses, lit, slips }; else delete save.open[id];
   store();
 }
 
@@ -80,7 +81,7 @@ function say(text, ms = 4200) { $('say').textContent = text; $('say').classList.
 function draw() {
   disarm();
   const c = now(), done = isDone(), n = +id.slice(1), row = puzzle.rows[path.length];
-  $('which').textContent = id[0] === 'd' ? (n === today() ? `Today’s word for ${longDate(n)}` : `Daily word ${n}, from ${longDate(n)}`) : `Catalog ${n}, ${HEIGHTS[puzzle.rows.length]}`;
+  $('which').textContent = id[0] === 'd' ? (n === today() ? `Today’s word, ${headDate(n)}` : `Daily word ${n}, ${headDate(n)}`) : `Catalog ${n}, ${HEIGHTS[puzzle.rows.length]}`;
   $('play').hidden = done; $('won').hidden = !done;
   if (!done) {
     $('try').replaceChildren(...c.letters.toSpliced(sel.g, 0, { letter: row[sel.i], rock: path.length + 1, fresh: true }).map(chip));
@@ -133,10 +134,10 @@ async function push() {
   if (isDone() || world.busy) return;
   wakeSound();
   const c = now(), letter = puzzle.rows[path.length][sel.i], next = insert(c.word, sel.g, letter);
-  if (!dict.has(next)) { misses++; keep(); thud(); say(`${next.toUpperCase()} is not a word, so it slips back down.`); return world.slip(); }
+  if (!dict.has(next)) { misses++; slips = puzzle.rows.map((_, k) => (slips[k] ?? 0) + (k === path.length)); keep(); thud(); say(`${next.toUpperCase()} is not a word.`); return world.slip(); }
   path = [...path, [sel.i, sel.g]]; cleared = null; hinted = '';
   const layer = path.length, done = isDone(), at = id;
-  if (done && (!finished(id) || beats({ hints, misses }, save.done[id]))) save.done[id] = { path, hints, misses, lit }; // a replay only replaces a result it matches or beats
+  if (done && (!finished(id) || beats({ hints, misses }, save.done[id]))) save.done[id] = { path, hints, misses, lit, slips }; // a replay only replaces a result it matches or beats
   keep(); rest();
   const climbing = world.erupt(scene(), () => { quake(layer); if (done) summit(); });
   say('');
@@ -155,7 +156,7 @@ function undo() {
 }
 function restart() {
   if (world.busy || !path.length) return;
-  cleared = isDone() ? null : path; if (isDone()) { hints = misses = 0; lit = []; }
+  cleared = isDone() ? null : path; if (isDone()) { hints = misses = 0; lit = []; slips = []; }
   path = []; hinted = ''; keep(); rest(); thud(); world.set(scene()); draw(); say('');
 }
 // First press picks the letter, the second also finds its crack.
@@ -200,7 +201,7 @@ canvas.addEventListener('pointerdown', e => {
   const p = world.point(e.clientX, e.clientY);
   if (isDone() || world.busy) return;
   const row = Math.round(-p.y / 1.14);
-  if (row > 1 && row <= puzzle.rows.length - path.length) return say('Only the top layer can move. Plan ahead with the ones below.');
+  if (row > 1 && row <= puzzle.rows.length - path.length) return say('Only the top layer moves. The smaller letters below come later.');
   if (row > 1 || row < 0 || Math.abs(p.y) > 3) return;
   canvas.setPointerCapture(e.pointerId);
   if (row === 0) { // a tap on the word aims at the nearest crack
@@ -261,8 +262,9 @@ function month() {
     b.append(Object.assign(document.createElement('b'), { textContent: k + 1 }));
     b.disabled = n < 1 || n > t;
     if (!b.disabled) {
-      const p = parse(lineOf(key)), note = word || (save.open[key] ? 'Started' : p.seed);
+      const p = parse(lineOf(key)), note = word || p.seed;
       b.append(Object.assign(document.createElement('small'), { textContent: note }), bands(p.rows.length));
+      b.style.setProperty('--n', note.length); b.classList.toggle('begun', !!save.open[key]);
       b.classList.toggle('done', finished(key)); b.classList.toggle('shown', !!word && !finished(key)); b.classList.toggle('now', n === t); b.classList.toggle('here', key === id);
       b.setAttribute('aria-label', `${longDate(n)}, ${p.rows.length} layers, ${word ? `${finished(key) ? 'finished' : 'revealed'}: ${word}` : save.open[key] ? 'started' : `starts from ${p.seed}`}`);
       b.onclick = () => { $('daily').close(); open(key); };
@@ -298,12 +300,14 @@ function cards() {
 }
 $('openCatalog').onclick = () => { cards(); $('catalog').showModal(); $('cards').querySelector('.here')?.scrollIntoView({ block: 'center' }); };
 $('hideDone').onchange = cards; $('random').onclick = () => another(height);
-$('openHelp').onclick = () => $('help').showModal();
+$('openHelp').onclick = () => { $('help').showModal(); $('help').scrollTop = 0; };
 for (const d of document.querySelectorAll('dialog')) d.addEventListener('click', e => { if (e.target === d) d.close(); });
 
 function layout() {
+  const under = document.querySelector('header').getBoundingClientRect().bottom;
+  $('say').style.top = `${under + 10}px`;
   const dock = (isDone() ? $('won') : $('play')).getBoundingClientRect();
-  world.fit({ top: document.querySelector('header').getBoundingClientRect().bottom + (isDone() ? $('summitName').offsetHeight + 8 : 0), bottom: innerHeight - dock.top + 14 });
+  world.fit({ top: under + (isDone() ? $('summitName').offsetHeight + 8 : 0), bottom: dock.left > canvas.clientWidth - 2 ? 8 : innerHeight - dock.top + 14 }); // sideways phones have the controls beside the puzzle
 }
 addEventListener('resize', layout);
 (function label() { requestAnimationFrame(label); if (!$('summitName').hidden) { const p = world.peakOnScreen(), half = $('summitName').offsetWidth / 2 + 10; p.x = Math.min(innerWidth - half, Math.max(half, p.x)); $('summitName').style.transform = `translate(${p.x}px, ${p.y}px) translate(-50%, -100%)`; } })();
@@ -319,4 +323,5 @@ function linked() {
 }
 addEventListener('hashchange', () => { const to = linked(); if (to) { document.querySelectorAll('dialog[open]').forEach(d => d.close()); open(to); } });
 open(linked() ?? 'd' + today());
+if (newcomer) { $('help').showModal(); $('help').addEventListener('close', store, { once: true }); }
 if (import.meta.env.DEV) window.dev = { world, open, get id() { return id; }, get path() { return path; }, get puzzle() { return puzzle; }, hint: () => hint(now().word, puzzle.rows.slice(path.length), dict) };

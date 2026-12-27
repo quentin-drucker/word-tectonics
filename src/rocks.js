@@ -33,22 +33,27 @@ function line(c, x, y, X, Y) { c.beginPath(); c.moveTo(x, y); c.lineTo(X, Y); c.
 const texture = canvas => { const t = new THREE.CanvasTexture(canvas); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
 const canvas = (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h });
 
-const slabs = [], faces = new Map(), sides = [];
+const slabs = [], plain = [], named = [], faces = new Map(), sides = [];
 export function slabMaterial(k) {
   if (slabs[k]) return slabs[k];
-  const rock = ROCKS[k], cv = canvas(W, H), c = cv.getContext('2d');
+  const rock = ROCKS[k], bare = canvas(W, H), cv = canvas(W, H);
+  let c = bare.getContext('2d');
   c.fillStyle = rock.color; c.fillRect(0, 0, W, H);
   // Soft bedding: a few wandering bands a little lighter or darker.
   for (let n = 0; n < 7; n++) { c.globalAlpha = .1; c.fillStyle = n % 2 ? '#fff' : mix(rock.color, INK, .5); const y = rnd() * H, h = 8 + rnd() * 22, f = rnd() * 6; c.beginPath(); for (let x = 0; x <= W; x += 32) c.lineTo(x, y + Math.sin(x / W * Math.PI * 4 + f) * 7); for (let x = W; x >= 0; x -= 32) c.lineTo(x, y + h + Math.sin(x / W * Math.PI * 2 + f) * 9); c.fill(); }
   c.globalAlpha = .55; c.fillStyle = c.strokeStyle = mix(rock.color, INK, .62); c.lineWidth = 2.6; c.lineCap = 'round';
   rock.paint(c);
-  c.globalAlpha = 1;
+  c = cv.getContext('2d'); c.drawImage(bare, 0, 0);
   c.textRendering = 'optimizeSpeed'; // no antique st ligature
   if (k < 6) { c.font = 'italic 48px "Libre Caslon Text"'; c.textAlign = 'center'; c.textBaseline = 'middle';
   c.lineWidth = 16; c.lineJoin = 'round'; c.strokeStyle = rock.color; c.strokeText(rock.name, W / 2, H / 2); c.fillStyle = INK; c.fillText(rock.name, W / 2, H / 2); }
-  const t = texture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  return slabs[k] = new THREE.MeshStandardMaterial({ map: t, roughness: .95 });
+  [plain[k], named[k]] = [bare, cv].map(texture);
+  for (const t of [plain[k], named[k]]) t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return slabs[k] = new THREE.MeshStandardMaterial({ map: (roomy ? named : plain)[k], roughness: .95 });
 }
+// The rock names sit beside the letters. Where there is no room for a whole name, show none.
+let roomy = true;
+export function showNames(on) { if (on === roomy) return; roomy = on; slabs.forEach((m, k) => { m.map = (on ? named : plain)[k]; }); }
 // One material per box side; the front carries the letter, cut into the stone.
 export function tileMaterials(letter, k) {
   const key = letter + k;

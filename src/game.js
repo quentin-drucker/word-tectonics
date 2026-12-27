@@ -65,17 +65,23 @@ function remake(line, n, dict) {
   return line; // no new letters fit, so the prepared puzzle returns as it was
 }
 
-// The result people share: one square per layer, a bulb where a hint was used, and never a letter.
 // Results saved before wrong pushes were counted have no `misses`, so they say nothing about them.
 const count = (n, one, many) => n ? `${n} ${n > 1 ? many : one}` : `no ${many}`;
-export const score = ({ hints = 0, misses }, and = ' and ') => count(hints, 'hint', 'hints') + (misses === undefined ? '' : and + count(misses, 'wrong push', 'wrong pushes'));
+export const score = ({ hints = 0, misses }) => count(hints, 'hint', 'hints') + (misses === undefined ? '' : ' and ' + count(misses, 'wrong push', 'wrong pushes'));
 // Fewer hints win, then fewer wrong pushes. A tie goes to `a`.
 export function beats(a, b) {
   const x = a.hints ?? 0, y = b.hints ?? 0;
   return x !== y ? x < y : (a.misses ?? Infinity) <= (b.misses ?? Infinity);
 }
-export function shareText(id, { seed, rows }, result) {
-  const lit = Array.isArray(result.lit) ? result.lit : [];
-  const layers = ['🟧', '🟩', '🟦', '🟪', '🟥'].slice(0, rows.length).map((s, k) => lit.includes(k) ? '💡' : s).join('');
-  return `Word Tectonics, ${id[0] === 'd' ? 'daily' : 'catalog'} word ${id.slice(1)}\n${'🟨'.repeat(seed.length)}${layers}🚩\n${score(result, ', ')}\nhttps://quentin-drucker.github.io/word-tectonics/#${id}`;
+// The result people share, made to be read by someone who has never seen the game: one line per step, a red
+// square for each wrong try, a bulb for a hint, green when it worked. It never shows a letter that was found.
+export function shareText(id, { seed, rows, size }, { hints = 0, misses, lit, slips }) {
+  const n = +id.slice(1), day = id[0] === 'd' ? dayDate(n).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : `catalog word ${n}`;
+  lit = Array.isArray(lit) ? lit : []; slips = Array.isArray(slips) ? slips : [];
+  // Older results did not record which step went wrong, so they show only the totals.
+  const known = !!hints === !!lit.length && misses === slips.reduce((a, b) => a + (b || 0), 0);
+  const red = k => k > 5 ? `🟥×${k} ` : '🟥'.repeat(k || 0);
+  const steps = known ? rows.map((_, k) => `${k + 1}\uFE0F\u20E3 ${red(slips[k])}${lit.includes(k) ? '💡' : ''}🟩`).join('\n') + '\n\n' : '';
+  const total = [misses && `🟥 ${count(misses, 'wrong try', 'wrong tries')}`, hints && `💡 ${count(hints, 'hint', 'hints')}`].filter(Boolean).join('  ') || (misses === 0 ? '🏆 No wrong tries, no hints' : '🏆 No hints');
+  return `⛰️ Word Tectonics, ${day}\nI grew ${seed.toUpperCase()} into a ${size}-letter word, one letter at a time.\n\n${steps}${total}\n\nCan you find it? https://quentin-drucker.github.io/word-tectonics/#${id}`;
 }

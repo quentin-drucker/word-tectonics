@@ -1,11 +1,12 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { slabMaterial, tileMaterials, ROCKS, PERIOD } from './rocks.js';
+import { slabMaterial, tileMaterials, showNames, ROCKS, PERIOD } from './rocks.js';
 import { createTerrain } from './terrain.js';
 
 export const PITCH = 1.14; // height of one layer
 const FAR = 40, FACE = .16, SEA = '#bfe0ea', TILT = .29;
 const ease = t => t * t * (3 - 2 * t), clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+const WAITING = .86; // letters in the layers that cannot move yet are smaller
 const letterX = (i, n) => i - (n - 1) / 2;
 export const gapX = (g, n) => g - n / 2;
 
@@ -92,6 +93,7 @@ export function createWorld(canvas, { calm, onGrind }) {
     rows = next.rows.map((r, k) => {
       const s = slab(r.rock); s.rock = r.rock;
       s.tiles = [...r.letters].map((l, i) => tile(l, r.rock, letterX(i, r.letters.length)));
+      if (k) s.tiles.forEach(m => m.scale.setScalar(WAITING));
       s.g.add(...s.tiles); s.g.position.y = -(k + 1) * PITCH; s.split(0, 0); board.add(s.g);
       return s;
     });
@@ -141,6 +143,7 @@ export function createWorld(canvas, { calm, onGrind }) {
       row.tiles.forEach((m, i) => { if (i !== sel.i) { m.position.x = m.userData.x + (i < sel.i ? .5 : -.5) * close; m.position.z = FACE - .3 - .5 * close; } });
       row.halves.forEach(h => { h.scale.y = 1 - flat; h.position.y = PITCH / 2 * flat; });
       rows.slice(1).forEach((r, k) => { r.g.position.y = (r.basement ? -(rows.length - .5) * PITCH - 7 : -(k + 2) * PITCH) + PITCH * flat; });
+      rows[1].tiles.forEach(m => m.scale.setScalar(WAITING + (1 - WAITING) * flat));
     });
     busy = false;
     set(next);
@@ -159,16 +162,21 @@ export function createWorld(canvas, { calm, onGrind }) {
   }
 
   // Fit the word, the layers and the mountain between the header and the controls.
-  let free = { top: 0, bottom: 0 }, view = null, goal = null, look = { x: 0, y: 0 }, lookAt = { x: 0, y: 0 };
+  let half = 99, pan = 0, free = { top: 0, bottom: 0 }, view = null, goal = null, look = { x: 0, y: 0 }, lookAt = { x: 0, y: 0 };
   function fit(rect = free, now = !view) {
     free = rect;
     const W = canvas.clientWidth, H = canvas.clientHeight;
     renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.setSize(W, H, false);
     camera.aspect = W / H; camera.updateProjectionMatrix();
     if (!state) return;
-    const c = Math.cos(TILT), s = Math.sin(TILT), top = (state.done ? 5.3 : 4.6) * c + 3.5 * s, bottom = -((state.done ? .15 : state.rows.length) + .56) * PITCH * c;
-    const h = Math.max(120, H - free.top - free.bottom), unit = Math.min(h / (top - bottom), W / Math.max(6.7, state.word.length + state.rows.length + .7), 104);
+    const h = Math.max(120, H - free.top - free.bottom);
+    // Small screens give up the sky the mountain has not reached yet, so the letters stay large enough to touch.
+    const risen = state.uplifts.length / state.layers, low = h < 330 ? 2.8 : W < 760 ? 3.7 : 4.6;
+    const c = Math.cos(TILT), s = Math.sin(TILT), top = (state.done ? 5.3 : low + (4.8 - low) * risen) * c + 3.5 * s, bottom = -((state.done ? .15 : state.rows.length) + .56) * PITCH * c;
+    const unit = Math.min(h / (top - bottom), W / Math.max(6.7, state.word.length + state.rows.length + .7), 104);
     const mid = (top + bottom) / 2 + (free.top - free.bottom) / 2 / unit;
+    showNames(unit >= 38 && W / unit >= 14.5);
+    half = W / unit / 2 - .12;
     goal = { d: H / unit / 2 / Math.tan(camera.fov * Math.PI / 360), up: mid };
     if (now) view = { ...goal };
     wake();
@@ -223,6 +231,12 @@ export function createWorld(canvas, { calm, onGrind }) {
     if (flag.visible && !calm()) { const a = cloth.geometry.attributes.position; for (let v = 0; v < a.count; v++) { const x = cloth0[v * 3]; a.setZ(v, Math.sin(x * 9 - performance.now() / 130) * .07 * x / .62); } a.needsUpdate = true; }
 
     const k = 1 - Math.exp(-dt * 5);
+    // On a narrow screen a row slid far to one side would leave it, so follow. Never under a moving finger.
+    if (!dragging) {
+      const n = word.length / 2, live = row && !row.basement, L = Math.min(-n, live ? offsetTo - 2.5 : 0), R = Math.max(n, live ? offsetTo + 2.5 : 0);
+      const to = R - L > 2 * half ? (L + R) / 2 : Math.max(0, R - half) + Math.min(0, L + half);
+      pan += (to - pan) * k; if (Math.abs(to - pan) > .004) wake(.2);
+    }
     view.d += (goal.d - view.d) * k; view.up += (goal.up - view.up) * k;
     look.x += (lookAt.x - look.x) * k; look.y += (lookAt.y - look.y) * k;
     if (Math.abs(goal.d - view.d) + Math.abs(goal.up - view.up) + Math.abs(lookAt.x - look.x) > .004) wake(.2);
@@ -231,8 +245,8 @@ export function createWorld(canvas, { calm, onGrind }) {
     const tilt = TILT + look.y * .03, turn = look.x * .055, c = Math.cos(tilt), s = Math.sin(tilt);
     // A point on the cut face that sits `up` screen units above the origin.
     const ty = view.up / Math.cos(TILT);
-    camera.position.set(Math.sin(turn) * c * view.d + sx, ty + s * view.d + sy, Math.cos(turn) * c * view.d);
-    camera.lookAt(sx, ty + sy, 0);
+    camera.position.set(pan + Math.sin(turn) * c * view.d + sx, ty + s * view.d + sy, Math.cos(turn) * c * view.d);
+    camera.lookAt(pan + sx, ty + sy, 0);
   }
   requestAnimationFrame(frame);
 
