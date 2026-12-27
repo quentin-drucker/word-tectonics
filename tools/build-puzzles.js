@@ -2,7 +2,7 @@
 // Seeded, so it repeats exactly. Changing it changes published puzzles; a test catches that. Only append.
 import { createRequire } from 'node:module';
 import { writeFileSync } from 'node:fs';
-import { insert } from '../src/game.js';
+import { insert, hint, parse } from '../src/game.js';
 import { SLURS, SKIP, DROP } from './blocked.js';
 const require = createRequire(import.meta.url);
 const lists = require('wordlist-english'), enable = new Set(require('an-array-of-english-words'));
@@ -78,33 +78,75 @@ for (let n = 0; ; n++) {
 const inDaily = new Set(daily.map(p => p.target));
 const catalog = [2, 3, 4, 5].flatMap(k => pools[k].filter(p => !inDaily.has(p.target)));
 
-// Day 365 on. The code above is frozen: it must keep producing the same first year and catalog.
-// To add still more days, append another stage after this one.
+// Everything above is frozen: it must keep producing the first 28 days and the catalog.
+// Day 29 on is a schedule built for variety. The same word, as an answer or as a step, stays away for
+// GAP days, answers from one family (crumble, crumbled) appear once, look-alikes keep their distance,
+// and the letters a player must find change from day to day.
+const KEEP = 28, GAP = 100, LAST = 980;
 const wide = level(10, 20, 35, 40, 50);
 const fine = (w, set) => set.has(w) && dict.has(w) && !DROP.has(w) && !SKIP.some(r => r.test(w));
 const trails = (w, n) => n === 0 ? (w.length < 6 ? [[w]] : []) : parents(w).filter(p => p.length > 2 && fine(p, wide)).flatMap(p => trails(p, n - 1).map(r => [...r, w]));
-const more = { 2: [], 3: [], 4: [], 5: [] };
-for (const w of shuffle([...wide].filter(w => fine(w, wide) && !used.has(w)).sort())) for (const n of [5, 4, 3, 2]) {
-  const rare = r => r.filter(x => !common.has(x)).length, found = shuffle(trails(w, n)).sort((a, b) => rare(a) - rare(b)).slice(0, 12);
-  const p = found.length && build(w, n, found, 180);
-  if (p) { more[n].push(p); used.add(w); break; }
+const family = w => w.replace(/(ing|ed|er|ly|y|e)$/, '').replace(/(.)\1$/, '$1').replace(/i$/, '');
+const apart = (a, b) => { // letters changed, added or dropped
+  let row = [...Array(b.length + 1).keys()];
+  for (let i = 1; i <= a.length; i++) { const next = [i]; for (let j = 1; j <= b.length; j++) next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] !== b[j - 1])); row = next; }
+  return row[b.length];
+};
+const letters = r => r.slice(1).map((w, k) => added(r[k], w)), ending = w => w.match(/(ing|ed|er|y)$/)?.[0];
+const inCatalog = new Set(catalog.map(p => p.target));
+daily.length = KEEP;
+
+const seen = new Map(), history = []; // word -> days it was used; and each day's route
+const record = r => { r.forEach(w => seen.set(w, [...seen.get(w) ?? [], history.length])); history.push(r); };
+// The route the game's own hints show.
+const route = line => { const { seed, rows } = parse(line), out = [seed]; rows.forEach((_, k) => out.push(hint(out.at(-1), rows.slice(k), dict).word)); return out; };
+for (const { line } of daily) record(route(line));
+const bench = new Map();
+for (const w of shuffle([...wide].filter(w => fine(w, wide) && !inCatalog.has(w)).sort())) {
+  const by = {};
+  for (const n of [2, 3, 4, 5]) { const t = shuffle(trails(w, n)); if (t.length) by[n] = t; }
+  const top = Math.max(0, ...Object.keys(by));
+  if (top) bench.set(w, { by, top, stem: family(w) });
 }
-// Then the catalog's words, which no daily has used, with new letters.
-for (const { target, line } of shuffle([...catalog])) {
-  const k = line.split(' ').length - 1, p = !DROP.has(target) && build(target, k);
-  if (p) more[k].push(p);
-}
-const supply = Object.values(more).map(p => p.length);
-// Monday to Thursday 2 layers, Friday 3, Saturday 3 or 4, Sunday 5 or 4.
-for (let n = daily.length; ; n++) {
-  const day = (n + 2) % 7, odd = Math.floor(n / 7) % 2;
-  const want = day === 0 ? (odd ? [4, 5, 3] : [5, 4, 3]) : day === 6 ? (odd && more[4].length > more[3].length / 4 ? [4, 3] : [3, 4]) : day === 5 ? [3, 4] : [2];
-  const k = want.find(k => more[k].length);
-  if (!k) break;
-  daily.push(more[k].shift());
+for (const [w] of bench) if (history.some(r => family(r.at(-1)) === family(w))) bench.delete(w);
+const rare = r => r.filter(w => !common.has(w)).length;
+// Layers wanted from Sunday to Saturday, in two alternating weeks, then what to accept instead.
+const WEEKS = [[5, 2, 2, 3, 2, 3, 4], [4, 2, 2, 2, 2, 3, 3]], INSTEAD = { 5: [4, 3, 2], 4: [3, 5, 2], 3: [4, 2], 2: [3] };
+const failed = new Set();
+while (history.length < LAST) {
+  const n = history.length, day = (n + 2) % 7, recent = history.slice(-GAP).map(r => r.at(-1)).reverse();
+  let pick = null;
+  const want = WEEKS[Math.floor((n + 2) / 7) % 2][day], fresh = r => r.every(x => { const u = seen.get(x); if (!u) return true; const first = u.find(d => d >= KEEP); return n - u.at(-1) >= GAP && (first === undefined || first - KEEP + LAST - n >= GAP); }); // the second test covers the join to the next round
+  for (const k of [want, ...INSTEAD[want]]) {
+    const options = [];
+    for (const [w, c] of bench) if (c.by[k]) {
+      const near = recent.findIndex((a, d) => Math.abs(a.length - w.length) < 3 && apart(a, w) <= (d < (w.length > 6 ? 45 : 10) ? 2 : 1));
+      if (near >= 0 || (ending(w) && ending(w) === ending(recent[0]))) continue;
+      const yesterday = letters(history.at(-1));
+      for (const r of c.by[k]) {
+        if (failed.has(r.join())) continue;
+        if (!fresh(r)) continue;
+        const uses = r.map(x => seen.get(x) ?? []);
+        const same = letters(r).filter((l, i) => yesterday.includes(l)).length;
+        options.push([uses.reduce((t, u) => t + u.length * 3, 0) + rare(r) + same + (letters(r).at(-1) === yesterday.at(-1)) * 3 + (c.top - k) * 5 + rnd(), r]);
+      }
+    }
+    options.sort((a, b) => a[0] - b[0]);
+    for (const [, r] of options) {
+      const p = build(r.at(-1), k, [r], 240);
+      if (!p) { failed.add(r.join()); continue; }
+      const shown = route(p.line);
+      if (fresh(shown)) { pick = { p, r: shown }; break; }
+    }
+    if (pick) break;
+  }
+  if (!pick) break;
+  daily.push(pick.p); record(pick.r);
+  const stem = family(pick.r.at(-1));
+  for (const [w, c] of bench) if (c.stem === stem) bench.delete(w);
 }
 daily.length -= daily.length % 7; // whole weeks, so later rounds keep their easy and hard days
 writeFileSync('src/words.txt', [...dict].sort().join(' '));
 writeFileSync('src/puzzles.json', JSON.stringify({ daily: daily.map(p => p.line), catalog: catalog.map(p => p.line) }, null, 0).replaceAll('","', '",\n"'));
 if (process.argv[2]) writeFileSync(process.argv[2], [daily, catalog].map(l => l.map(p => p.target).join(' ')).join('\n\n'));
-console.log({ dict: dict.size, pools: Object.values(pools).map(p => p.length), supply, daily: daily.length, catalog: catalog.length });
+console.log({ dict: dict.size, pools: Object.values(pools).map(p => p.length), bench: bench.size, daily: daily.length, catalog: catalog.length });

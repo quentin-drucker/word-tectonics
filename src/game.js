@@ -42,7 +42,9 @@ export const newestDay = ms => Math.floor((ms + 14 * 36e5 - EPOCH) / DAY) + 1;
 
 // Prepared puzzles first. After the last one the game makes its own, forever: each answer returns in the
 // same order, as far apart as possible, under a new set of letters decided by the day number alone.
-export const dailyLine = (list, n, dict) => n <= list.length ? list[n - 1] : remake(list[(n - 1) % list.length], n, dict);
+// The first 28 days are left out of that, because they were not yet arranged for variety.
+export const FIRST_ROUND = 28;
+export const dailyLine = (list, n, dict) => n <= list.length ? list[n - 1] : remake(list[FIRST_ROUND + (n - 1 - list.length) % (list.length - FIRST_ROUND)], n, dict);
 
 function remake(line, n, dict) {
   let s = Math.imul(n, 0x9e3779b1);

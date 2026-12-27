@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { insert, moves, reach, hint, parse, dayNumber, dayDate, newestDay, dailyLine, shareText, beats } from '../src/game.js';
+import { insert, moves, reach, hint, parse, dayNumber, dayDate, newestDay, FIRST_ROUND, dailyLine, shareText, beats } from '../src/game.js';
 const dict = new Set(readFileSync(new URL('../src/words.txt', import.meta.url), 'utf8').split(' '));
 const { daily, catalog } = JSON.parse(readFileSync(new URL('../src/puzzles.json', import.meta.url)));
 
@@ -23,18 +23,17 @@ test('every puzzle has exactly one summit, and hints alone reach it', () => {
     assert.equal(word, top[0]);
     summits.push(word);
   }
-  assert.equal(new Set(summits.slice(0, daily.length)).size, daily.length, 'no daily answer appears twice');
-  assert.equal(new Set([...summits.slice(0, 593), ...summits.slice(daily.length)]).size, 593 + catalog.length, 'catalog words stay out of the first 593 days');
+  assert.equal(new Set(summits).size, summits.length, 'no answer appears twice, in the days or the catalog');
 });
 test('published puzzles never change, so past days and saved games stay valid', () => {
   const print = list => createHash('sha256').update(list.join('\n')).digest('hex').slice(0, 16);
-  assert.equal(print(daily.slice(0, 1925)), '1c18715aa15144b8');
+  assert.equal(print(daily.slice(0, 980)), '54cb69155e393e54');
   assert.equal(print(catalog), 'fee79236f4bae120');
 });
 test('after the prepared days, new ones are made: valid, repeatable, on the same weekday, with new letters', () => {
   let changed = 0;
   for (let n = daily.length + 1; n <= daily.length + 1500; n++) {
-    const line = dailyLine(daily, n, dict), old = daily[n - 1 - daily.length], p = parse(line), q = parse(old);
+    const line = dailyLine(daily, n, dict), old = daily[FIRST_ROUND + (n - 1 - daily.length) % (daily.length - FIRST_ROUND)], p = parse(line), q = parse(old);
     assert.equal(line, dailyLine(daily, n, dict));
     assert.ok(p.rows.every(r => /^[a-z]{5}$/.test(r) && new Set(r).size === 5), line);
     const top = [...reach(p.seed, p.rows, dict).at(-1)];
@@ -43,14 +42,29 @@ test('after the prepared days, new ones are made: valid, repeatable, on the same
     changed += line !== old;
   }
   assert.ok(changed > 1450, `${changed} of 1500 got new letters`);
-  assert.notEqual(dailyLine(daily, daily.length + 1, dict), dailyLine(daily, 2 * daily.length + 1, dict));
+  assert.notEqual(dailyLine(daily, daily.length + 1, dict), dailyLine(daily, 2 * daily.length + 1 - FIRST_ROUND, dict));
+});
+test('days feel different: no word returns within 100 days, and close answers do not look alike', () => {
+  const routes = daily.map(line => { const { seed, rows } = parse(line), out = [seed]; rows.forEach((_, k) => out.push(hint(out.at(-1), rows.slice(k), dict).word)); return out; });
+  const last = new Map();
+  routes.forEach((r, n) => { for (const w of r) { if (n >= FIRST_ROUND && last.has(w)) assert.ok(n - last.get(w) >= 100, `${w} on days ${last.get(w) + 1} and ${n + 1}`); last.set(w, n); } });
+  const apart = (a, b) => { // letters changed, added or dropped
+    let row = [...Array(b.length + 1).keys()];
+    for (let i = 1; i <= a.length; i++) { const next = [i]; for (let j = 1; j <= b.length; j++) next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] !== b[j - 1])); row = next; }
+    return row[b.length];
+  };
+  assert.equal(apart('barring', 'bearing'), 2); // these two fell on neighboring days before this rule
+  for (let n = FIRST_ROUND; n < daily.length; n++) for (let m = Math.max(0, n - 100); m < n; m++) {
+    const [a, b] = [routes[m].at(-1), routes[n].at(-1)], near = n - m <= (b.length > 6 ? 45 : 10);
+    assert.ok(apart(a, b) > (near ? 2 : 1), `${a} and ${b}, ${n - m} days apart`);
+  }
 });
 test('a link opens as soon as its day has begun somewhere on Earth', () => {
   assert.equal(newestDay(Date.UTC(2026, 11, 25, 9, 59)), 25);
   assert.equal(newestDay(Date.UTC(2026, 11, 25, 10, 0)), 26);
 });
 test('there are years of daily words and a large catalog', () => {
-  assert.ok(daily.length >= 1800 && daily.length % 7 === 0);
+  assert.ok(daily.length >= 900 && daily.length % 7 === 0);
   assert.ok(catalog.length >= 500);
 });
 test('a dead end gives no hint', () => assert.equal(hint('tin', ['q', 'h'], dict), null));

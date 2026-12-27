@@ -10,7 +10,7 @@ A daily word puzzle in 3D. Start with a small word on the surface, slide the lay
 
 - **Climb today's word.** A new one arrives every day at midnight, your time. The week gets harder as it goes, with up to five layers on Sundays.
 - **Go back to any earlier day.** *Daily words* is a calendar of every past word, starting December 1, 2026. Finished days show their answer.
-- **Pick another word.** The *Catalog* has 573 more, none of them a daily word before July 2028, from two-layer Hills to five-layer Giants. Choose one, or press *Pick one for me*.
+- **Pick another word.** The *Catalog* has 573 more, none of them daily words, from two-layer Hills to five-layer Giants. Choose one, or press *Pick one for me*.
 - **Play it again.** *Play again* on a finished or revealed word puts every layer back. Your best result, the one with the fewest hints and then the fewest wrong pushes, is kept.
 - **Share your result.** *Share result* opens the share sheet on a phone and copies on a computer. It shows a square for each layer, with 💡 where you used a hint, how many times you pushed up something that was not a word, and a link to the same word. It never gives away the answer:
 
@@ -39,7 +39,7 @@ A daily word puzzle in 3D. Start with a small word on the surface, slide the lay
 - `src/rocks.js` paints the layers in the colors of the geologic time scale, with patterns modeled on those of geological surveys.
 - `src/sound.js` synthesizes every sound, including the struck stones.
 
-1,925 daily words are prepared, with no answer repeated, through March 8, 2032. After that the game makes its own: `remake` in `src/game.js` takes the answers in the same order and hides each one under new letters. The day number alone decides them, so everyone gets the same puzzle, and each is checked to have exactly one summit. Nothing has to run or be updated for that. To add more prepared words, append a stage to the generator before that date; a test fails if a published puzzle changes.
+980 daily words are prepared, through August 6, 2029. No answer repeats, and from day 29 on no word returns within 100 days, not even as a step on the way up. Answers that look alike or share a root are kept apart too. After that the game makes its own: `remake` in `src/game.js` takes the answers in the same order and hides each one under new letters. The day number alone decides them, so everyone gets the same puzzle, and each is checked to have exactly one summit. Nothing has to run or be updated for that. To add more prepared words, append a stage to the generator before that date; a test fails if a published puzzle changes.
 
 ## Run it
 
